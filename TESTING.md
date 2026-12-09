@@ -24,22 +24,21 @@ JavaScript syntax checks: PASS. Local server HTTP smoke check: PASS. Browser UI 
 - [ ] Confirm Data & Backups and reset/import/export buttons are no longer present.
 - [ ] Try on a narrow viewport. Verify navigation, scrollable heap tree, task form and calendar are usable.
 
-
 ## Version 1.1 — Decoration editor manual checks
 
-| Check | Expected result |
-|---|---|
-| Upload a wallpaper and two PNG stickers | Images display; new stickers start at staggered positions. |
-| Customize → Drag & arrange decorations → Stickers | Dragging one sticker updates only that sticker; choose another in dropdown if they overlap. |
-| Adjust size, select Center selected | Selected sticker changes size and centers. |
-| Switch Background, zoom to 150%, drag in both axes | Image pans with pointer, remains covering viewport. |
-| Set zoom to 100% | Axis without overflow cannot pan; zoom in again. |
-| Toggle Show workspace; move toolbar | Real workspace preview appears; toolbar can move between top and bottom. |
-| Save layout and reload | Positions, zoom, size, opacity persist. |
-| Reopen, move images, then Cancel or Escape | Last saved arrangement is restored. |
-| Exit editor, click a task underneath a sticker | Task opens normally. |
-| Upgrade an older saved workspace | Existing stickers retain positions; missing wallpaper settings default to center at 100% zoom. |
-| Drag with touch or keyboard arrows | Pointer and focused-image movement work; Shift+arrow moves farther. |
+| Check                                              | Expected result                                                                                |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Upload a wallpaper and two PNG stickers            | Images display; new stickers start at staggered positions.                                     |
+| Customize → Drag & arrange decorations → Stickers  | Dragging one sticker updates only that sticker; choose another in dropdown if they overlap.    |
+| Adjust size, select Center selected                | Selected sticker changes size and centers.                                                     |
+| Switch Background, zoom to 150%, drag in both axes | Image pans with pointer, remains covering viewport.                                            |
+| Set zoom to 100%                                   | Axis without overflow cannot pan; zoom in again.                                               |
+| Toggle Show workspace; move toolbar                | Real workspace preview appears; toolbar can move between top and bottom.                       |
+| Save layout and reload                             | Positions, zoom, size, opacity persist.                                                        |
+| Reopen, move images, then Cancel or Escape         | Last saved arrangement is restored.                                                            |
+| Exit editor, click a task underneath a sticker     | Task opens normally.                                                                           |
+| Upgrade an older saved workspace                   | Existing stickers retain positions; missing wallpaper settings default to center at 100% zoom. |
+| Drag with touch or keyboard arrows                 | Pointer and focused-image movement work; Shift+arrow moves farther.                            |
 
 Automated: four decoration geometry/compatibility tests plus four heap tests passed. Actual browser navigation was blocked by the environment; manual interface checks remain to be performed on a normal browser.
 

@@ -38,18 +38,18 @@ L = max(1, 10 - max(0, Days remaining))
 Urgency = 0.25 × D + 0.35 × I + 0.40 × L
 ```
 
-| Days remaining | Deadline score L |
-|---:|---:|
-| Overdue / due today | 10 |
-| 1 | 9 |
-| 2 | 8 |
-| 3 | 7 |
-| 4 | 6 |
-| 5 | 5 |
-| 6 | 4 |
-| 7 | 3 |
-| 8 | 2 |
-| 9 or more | 1 |
+|      Days remaining | Deadline score L |
+| ------------------: | ---------------: |
+| Overdue / due today |               10 |
+|                   1 |                9 |
+|                   2 |                8 |
+|                   3 |                7 |
+|                   4 |                6 |
+|                   5 |                5 |
+|                   6 |                4 |
+|                   7 |                3 |
+|                   8 |                2 |
+|           9 or more |                1 |
 
 Example: Difficulty 8, Importance 10, Due tomorrow (L = 9) gives 2.00 + 3.50 + 3.60 = 9.10. The score stays between 1.00 and 10.00. Deadline is weighted most heavily; difficulty and importance still influence which task comes first. The weights and nine-day window are design assumptions, not a validated scientific model. Overdue tasks receive maximum deadline score. An optional due time is shown for scheduling, but does not change the urgency score. If two total scores tie, the earlier date wins; if dates tie, the stable task ID decides. The app recalculates at date rollover (30-second check and when returning to the tab), and when operations/rendering require it.
 
@@ -57,15 +57,15 @@ Example: Difficulty 8, Importance 10, Due tomorrow (L = 9) gives 2.00 + 3.50 + 3
 
 Every active task is a node (task ID, title, folder ID, deadline, scores). Folders organize tasks but are not heap nodes. The app has one global heap; optional tree mode labels nodes with folder names. Completed tasks remain in persistent storage but are removed from the heap. A Map tracks each task ID's current array position. Zero-based parent = floor((i-1)/2), left child = 2i+1, right child = 2i+2. A parent outranks its children; siblings do not need to be sorted.
 
-| Operation | When used | Core time |
-|---|---|---|
-| Build / bottom-up heapify | Launch, date change, explicit rebuild | O(n) |
-| Peek | Dashboard focus-first | O(1) |
-| Insert / sift up | Create or reopen active task | O(log n) |
-| Update / sift up or down | Edit active task | O(log n) |
-| Remove / restore heap | Complete or delete any active task | O(log n) |
-| Extract max / sift down | Complete highest in the lab | O(log n) |
-| Ranked list | Repeated extract-max from a copy | O(n log n) |
+| Operation                 | When used                             | Core time  |
+| ------------------------- | ------------------------------------- | ---------- |
+| Build / bottom-up heapify | Launch, date change, explicit rebuild | O(n)       |
+| Peek                      | Dashboard focus-first                 | O(1)       |
+| Insert / sift up          | Create or reopen active task          | O(log n)   |
+| Update / sift up or down  | Edit active task                      | O(log n)   |
+| Remove / restore heap     | Complete or delete any active task    | O(log n)   |
+| Extract max / sift down   | Complete highest in the lab           | O(log n)   |
+| Ranked list               | Repeated extract-max from a copy      | O(n log n) |
 
 These are core algorithm complexities excluding UI rendering, full-array visualization snapshots, persistence, and other application work. Snapshot recording copies the array for each recorded step and adds time/space overhead; it is deliberately included for teaching. The replay is historical and does not change the live heap. Latest operation is replayable; recent operation summaries are session-only. The heap is rebuilt from stored active tasks when reopening the app.
 
@@ -106,7 +106,6 @@ Change WEIGHTS and deadline calculation in src/heap.js to experiment. The weight
 This is a local, single-user web application, not a native mobile app. No account login, cloud sync, push notifications, repeating tasks or shared calendars are implemented. Browser storage can be cleared or evicted; do not clear site data if you want to retain tasks and photos. Images are resized to a maximum side of 1200px and encoded as WebP (animation not preserved). Upload limit is 20 MB per source image; browser quota still applies. Use a single tab to avoid conflicting writes. The starter has been algorithm-tested and server-smoke-tested; browser UI testing was blocked by the execution environment, so verify the UI with the manual checklist before presenting.
 
 Design inspiration: Folderly (https://folderly.top/), especially the concept of colorful course folders and customizable student organization. This is an independent student project, not a copy or affiliated application.
-
 
 ## Version 1.1 — Drag & arrange decorations
 
