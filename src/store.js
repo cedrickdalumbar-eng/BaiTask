@@ -1,3 +1,6 @@
+// store.js
+// Local data layer: default settings and color presets, the sample workspace
+// (folders and tasks shown on first launch), and the IndexedDB load/save/image helpers.
 import {localDate} from './heap.js';
 export const uid=()=>crypto.randomUUID?.()||`${Date.now()}-${Math.random().toString(36).slice(2)}`;
 export const defaults={name:'Student',background:'#f6f3ed',surface:'#ffffff',accent:'#7663a5',text:'#302c3a',wallpaper:'',wallOpacity:25,wallX:50,wallY:50,wallZoom:100,wallRotation:0,wallFlipX:false,wallFlipY:false,workspaceOpacity:100,stickers:[]};
