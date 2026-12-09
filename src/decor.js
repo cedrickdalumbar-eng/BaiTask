@@ -9,6 +9,7 @@ export function normalizeWallpaper(s) {
     wallZoom: bounded(s.wallZoom, 100, 100, 300),
   };
 }
+// Scale to cover the viewport while preserving aspect ratio; overflow is available for panning.
 export function wallpaperGeometry(w, h, iw, ih, zoom = 100) {
   if (w <= 0 || h <= 0 || iw <= 0 || ih <= 0)
     return { width: w, height: h, overflowX: 0, overflowY: 0 };
@@ -22,12 +23,14 @@ export function wallpaperGeometry(w, h, iw, ih, zoom = 100) {
     overflowY: Math.max(0, height - h),
   };
 }
+// Convert pointer movement into percentages of the available overflow, avoiding division by zero.
 export function panWallpaper(x, y, dx, dy, g) {
   return {
     wallX: g.overflowX > 0.01 ? clamp(x - (dx / g.overflowX) * 100, 0, 100) : x,
     wallY: g.overflowY > 0.01 ? clamp(y - (dy / g.overflowY) * 100, 0, 100) : y,
   };
 }
+// Store sticker centers as canvas percentages so positions adapt to different screen sizes.
 export function moveSticker(x, y, dx, dy, w, h) {
   return {
     x: clamp(x + (dx / Math.max(1, w)) * 100, 0, 100),
@@ -52,6 +55,7 @@ export function normalizeTransforms(s) {
     workspaceOpacity: bounded(s.workspaceOpacity, 100, 0, 100),
   };
 }
+// Supply defaults for older layouts and keep only valid, unique workspace IDs.
 export function normalizeSticker(s) {
   return {
     ...s,
@@ -69,6 +73,7 @@ export function normalizeSticker(s) {
 }
 export const stickerVisible = (s, page) =>
   normalizeSticker(s).pages.includes(page);
+// Compute the viewport bounds in rotated image coordinates so the wallpaper still covers it.
 export function rotatedGeometry(w, h, iw, ih, zoom, angle) {
   const a = (angle * Math.PI) / 180,
     c = Math.cos(a),
@@ -85,14 +90,17 @@ export function rotatedGeometry(w, h, iw, ih, zoom, angle) {
     s,
   };
 }
+// Convert screen-space drag movement into the rotated image axes.
 export function rotatedPan(x, y, dx, dy, g) {
   return panWallpaper(x, y, g.c * dx + g.s * dy, -g.s * dx + g.c * dy, g);
 }
+// Convert the image-space pan offset back to screen coordinates for rendering.
 export function wallCenter(x, y, g) {
   const dx = ((50 - x) / 100) * g.overflowX,
     dy = ((50 - y) / 100) * g.overflowY;
   return { x: g.c * dx - g.s * dy, y: g.s * dx + g.c * dy };
 }
+// Manage decoration rendering and a temporary editing draft independent of task scheduling.
 export function createDecor({
   wall,
   stickers,
@@ -165,6 +173,7 @@ export function createDecor({
     }
     paintWall();
   }
+  // Render actual images in their chosen layers; editing uses separate drag handles.
   function drawStickers() {
     for (const layer of [below, above, stickers]) layer.replaceChildren();
     (data()?.stickers || []).forEach((s, i) => {
@@ -183,6 +192,7 @@ export function createDecor({
     });
     paintStickers();
   }
+  // Apply page visibility and transforms; a hidden selected sticker can still be edited by its handle.
   function paintStickers() {
     for (const layer of [below, above, stickers])
       for (const el of layer.children) {
@@ -280,6 +290,7 @@ export function createDecor({
       drawStickers();
     }
   }
+  // Copy the saved layout into a draft so canceling does not change stored settings.
   function open(s, preferred = "sticker") {
     if (draft) return;
     current = s;
@@ -320,6 +331,7 @@ export function createDecor({
     q("#decor-save").focus();
     return true;
   }
+  // Commit only on Save; otherwise discard the draft and restore the workspace.
   function close(commit) {
     if (!draft) return;
     finishDrag();
@@ -347,6 +359,7 @@ export function createDecor({
     el.classList.remove("decor-dragging");
     if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
   }
+  // Capture starting coordinates and geometry so movement is relative to the initial pointer position.
   function startDrag(e) {
     if (!draft || drag || e.button !== 0) return;
     const img = e.target.closest("[data-decor-sticker]");
@@ -397,6 +410,7 @@ export function createDecor({
   function end(e) {
     if (drag && e.pointerId === drag.id) finishDrag();
   }
+  // Release captured pointers on completion or cancellation to avoid a stuck drag.
   for (const el of [surface, stickers]) {
     el.addEventListener("pointerdown", startDrag);
     el.addEventListener("pointermove", move);
@@ -494,6 +508,7 @@ export function createDecor({
   };
   q("#decor-save").onclick = () => close(true);
   q("#decor-cancel").onclick = () => close(false);
+  // Support keyboard editing and keep focus within the editor while it is open.
   document.addEventListener("keydown", (e) => {
     if (!draft) return;
     if (e.key === "Escape") {

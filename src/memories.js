@@ -1,4 +1,4 @@
-// Gallery entries are separate from scheduling and heap state.
+// Combine visible task memories and standalone entries, newest first.
 export function galleryEntries(state) {
   return [
     ...state.tasks
@@ -15,6 +15,7 @@ export function galleryEntries(state) {
     ...(state.memories || []).map((m) => ({ ...m, task: false })),
   ].sort((a, b) => b.date.localeCompare(a.date));
 }
+// Removing a task memory hides its gallery entry without deleting the task or its reference photos.
 export function removeGalleryEntry(state, id, task) {
   if (task) {
     const t = state.tasks.find((t) => t.id === id);
@@ -24,6 +25,7 @@ export function removeGalleryEntry(state, id, task) {
     }
   } else state.memories = (state.memories || []).filter((m) => m.id !== id);
 }
+// Saving task photos restores the entry if it was previously hidden.
 export function saveTaskMemory(state, id, images) {
   const t = state.tasks.find((t) => t.id === id);
   if (t) {

@@ -1,20 +1,7 @@
 /**
- * app.js
- * ------
- * The user interface of BaiTask. It holds the app state, draws every page
- * (Overview, All tasks, My folders, Calendar, Memories, Max-Heap lab, Customize)
- * and connects the task list to the Max-Heap in heap.js.
- *
- * How the pieces fit together
- *   state       folders, tasks, memories and settings, saved in IndexedDB (store.js)
- *   heap        a MaxHeap holding every unfinished task (heap.js)
- *   syncTask()  after any task change, applies the matching heap operation
- *   render()    redraws the sidebar, top bar and the current page
- *   action()    click router for every data-action button
- *
- * Heap searches in the Max-Heap lab (end of this file)
- *   "Search heap" box  -> heap.search(text)  scans the array, O(n)
- *   "Locate" buttons   -> heap.find(id)      one position-map lookup, O(1)
+ * BaiTask UI controller: renders workspace pages and handles user actions.
+ * Task records are persisted in IndexedDB; the Max-Heap indexes unfinished tasks
+ * and supplies priority rankings and replay data for the lab.
  */
 import {
   galleryEntries,
@@ -30,6 +17,7 @@ import {
 } from "./decor.js";
 import { MaxHeap, makeNode, urgency, localDate, WEIGHTS } from "./heap.js";
 import { uid, presets, sample, load, save, imageData } from "./store.js";
+// Escape user-entered text before inserting it into HTML.
 const $ = (s) => document.querySelector(s),
   esc = (s) =>
     String(s ?? "").replace(
@@ -43,6 +31,7 @@ const $ = (s) => document.querySelector(s),
           "'": "&#39;",
         })[c],
     );
+// Restrict image sources and colors to supported formats before rendering.
 const attr = esc,
   safeImage = (s) =>
     typeof s === "string" &&
@@ -79,7 +68,8 @@ let state,
   writeQueue = Promise.resolve();
 const modal = $("#modal");
 let previewOrigin = null;
-let heapQuery = ""; // text typed in the Max-Heap lab's "Find in heap" box
+let heapQuery = "";
+// Temporarily switch pages for decoration previews without losing the original filters.
 function previewPage(v) {
   stopPlay();
   if (!previewOrigin)
@@ -121,13 +111,13 @@ function notify(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $("#toast").classList.remove("show"), 3200);
 }
+// Queue independent state snapshots so asynchronous saves complete in order.
 function persist() {
   const snapshot = structuredClone(state);
   writeQueue = writeQueue.catch(() => {}).then(() => save(snapshot));
   writeQueue.catch((e) => notify("Could not save: " + e.message));
   return writeQueue;
 }
-// ----- Heap bridge: keeps the heap in step with the task list -----
 function stopPlay() {
   if (playTimer) {
     clearInterval(playTimer);
@@ -138,7 +128,7 @@ function remember() {
   stopPlay();
   step = heap.steps.length - 1;
 }
-// Rebuilds the heap from every unfinished task (bottom-up heapify, O(n)).
+// Recalculate priorities for all unfinished tasks and build the heap from scratch.
 function rebuild() {
   heapDate = localDate();
   heap = new MaxHeap();
@@ -149,12 +139,12 @@ function rebuild() {
   );
   remember();
 }
-// Urgency depends on today's date, so the heap is rebuilt when the date changes.
+// Deadline urgency changes with the calendar date, even without a task edit.
 function refreshDate() {
   if (heapDate !== localDate()) rebuild();
 }
-// After a task changes: creating or reopening inserts it, editing updates it in place,
-// and completing or deleting removes it (each O(log n)).
+// Keep the heap synchronized with task changes: insert new/reopened tasks, update edits,
+// and remove completed/deleted tasks. Completed records remain outside the heap.
 function syncTask(old, t) {
   refreshDate();
   if (!t || t.status === "done") {
@@ -259,7 +249,6 @@ function topbar() {
   $("#topbar").innerHTML =
     `<div class="crumb">Workspace / <strong>${esc(label)}</strong></div><div class="top-actions"><input id="global-search" class="search" placeholder="⌕ Find a task…" aria-label="Search tasks" value="${attr(search)}"><button class="primary" data-action="new-task">＋ New task</button><span class="avatar" title="${attr(state.settings.name)}">${esc((state.settings.name || "S")[0].toUpperCase())}</span></div>`;
 }
-// ----- Pages and page helpers (one render function per sidebar screen) -----
 function heading(title, sub, actions = "") {
   return `<div class="page-head"><div><div class="eyebrow">Your workspace</div><h1>${title}</h1><p class="sub">${sub}</p></div><div class="actions">${actions}</div></div>`;
 }
@@ -276,6 +265,7 @@ const taskList = (ts) =>
   ts.length
     ? `<div class="task-list">${ts.map(taskCard).join("")}</div>`
     : '<div class="empty">Nothing here yet. Make a little room for something new ✿</div>';
+// The root supplies the focus task; a sorted heap copy supplies the priority list.
 function home() {
   const max = heap.peek(),
     done = state.tasks.filter((t) => t.status === "done").length,
@@ -296,6 +286,7 @@ function filteredTasks() {
           .toLowerCase()
           .includes(search.toLowerCase())),
   );
+  // Use heap rank for unfinished tasks; records outside the heap appear last.
   if (sort === "urgency") {
     const rank = new Map(heap.sorted().map((n, i) => [n.id, i]));
     list.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9));
@@ -333,6 +324,7 @@ function tasks() {
       )}</select><select id="filter-folder" aria-label="Filter folder"><option value="">All folders</option>${state.folders.map((f) => `<option value="${attr(f.id)}" ${folderFilter === f.id ? "selected" : ""}>${esc(f.name)}</option>`).join("")}</select><select id="sort-tasks" aria-label="Sort tasks"><option value="urgency" ${sort === "urgency" ? "selected" : ""}>Highest urgency</option><option value="due" ${sort === "due" ? "selected" : ""}>Deadline</option><option value="title" ${sort === "title" ? "selected" : ""}>Name A–Z</option></select><button data-action="tree-toggle" class="${treeMode ? "primary" : ""}">${treeMode ? "☰ List view" : "♧ Heap tree view"}</button><span class="muted">${list.length} task(s)</span></div>${treeMode ? `<div class="panel"><h3>Optional heap view · all active tasks</h3>${tree(heap.items)}<button class="small" data-go="heap">Open algorithm lab →</button></div><div class="section">${taskList(list)}</div>` : taskList(list)}`
   );
 }
+// Generate six weeks of calendar cells, showing unfinished tasks due on each date.
 function calendar() {
   const y = month.getFullYear(),
     m = month.getMonth(),
@@ -394,8 +386,7 @@ function removeMemory(id, task) {
   render();
   notify("Memory removed.");
 }
-// ----- Max-Heap lab -----
-// Draws heap nodes as an SVG binary tree. highlight = array indexes to outline.
+// Convert array indexes into tree levels and parent edges for the SVG visualization.
 function tree(nodes, highlight = []) {
   if (!nodes.length)
     return '<div class="empty">Heap is empty — no active tasks.</div>';
@@ -422,7 +413,7 @@ function tree(nodes, highlight = []) {
   });
   return `<div class="tree-scroll"><svg class="heap-svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Max-Heap binary tree">${lines}${boxes}</svg></div>`;
 }
-// Builds the lab page: live stats, find box, replay controls, tree, array, operation log and urgency table.
+// Replay uses a recorded snapshot for the tree and array while the root statistic stays live.
 function heapLab() {
   const snaps = heap.steps,
     s = snaps[step] || {
@@ -512,8 +503,7 @@ function foldersPage() {
       : folderCards())
   );
 }
-// ----- Rendering and modals -----
-// Draws the page for the current view into #content.
+// Select the current workspace page without rebuilding the entire navigation.
 function renderContent() {
   refreshDate();
   decor.render(state.settings, view);
@@ -601,6 +591,7 @@ function formFolder(f) {
     $("#delete-folder").onclick = () => {
       if (!confirm("Delete this folder? Its tasks will be kept as Unfiled."))
         return;
+      // Keep tasks when deleting their folder; rebuild to update node folder references.
       state.folders = state.folders.filter((x) => x.id !== f.id);
       state.tasks.forEach((t) => {
         if (t.folderId === f.id) t.folderId = "";
@@ -613,6 +604,7 @@ function formFolder(f) {
       notify("Folder deleted; tasks kept.");
     };
 }
+// Edit a draft task and commit its values only when the form is submitted.
 function formTask(t = null, date = "") {
   const editing = !!t,
     base = t || {
@@ -649,6 +641,7 @@ function formTask(t = null, date = "") {
       )}</select></label><div><label for="difficulty">Difficulty · how much effort?</label><div class="range-line"><input name="difficulty" id="difficulty" type="range" min="1" max="10" value="${base.difficulty}"><output id="difficulty-v">${base.difficulty}</output></div></div><div><label for="importance">Importance · how much does it matter?</label><div class="range-line"><input name="importance" id="importance" type="range" min="1" max="10" value="${base.importance}"><output id="importance-v">${base.importance}</output></div></div><div class="score-preview" id="urgency-preview"></div><label>Notes / description<textarea name="description" maxlength="5000" placeholder="Add a little context…">${esc(base.description)}</textarea></label><div><div class="section-head"><label>Subtasks / checklist</label><button class="small" id="add-check" type="button">＋ Add item</button></div><div id="checklist"></div></div><div><label>Task cover (optional)<input type="file" id="task-cover" accept="image/*"></label><div id="cover-preview"></div></div><div><label>Reference / planning photos<input type="file" id="task-photos" accept="image/*" multiple></label><div id="photos-preview"></div></div></div><div class="modal-foot">${editing ? '<button type="button" class="danger" id="delete-task">Delete</button>' : ""}${editing && (base.status === "done" || base.memory.length) ? `<button type="button" id="open-mem">♡ Memories</button>` : ""}<button type="button" data-action="close">Cancel</button><button type="submit" class="primary">Save task</button></div></form>`,
   );
   const form = $("#task-form");
+  // Use the same urgency formula as the heap to preview the entered ratings.
   function preview() {
     const v = new FormData(form);
     $("#difficulty-v").textContent = v.get("difficulty");
@@ -760,6 +753,7 @@ function formTask(t = null, date = "") {
             ? base.completedAt || new Date().toISOString()
             : null,
       };
+    // Apply the matching heap operation before saving the new task record.
     syncTask(t, next);
     if (editing)
       state.tasks = state.tasks.map((x) => (x.id === t.id ? next : x));
@@ -782,6 +776,7 @@ function formTask(t = null, date = "") {
     };
   if ($("#open-mem")) $("#open-mem").onclick = () => memoryModal(t);
 }
+// Store task documentation photos separately from standalone gallery memories.
 function memoryModal(t, standalone = null) {
   let images = [...(t?.memory || standalone?.photos || [])];
   showModal(
@@ -845,7 +840,7 @@ function memoryModal(t, standalone = null) {
     notify("Memory saved.");
   };
 }
-// Completes or reopens a task. extract=true is the lab's "Complete highest" button (heap.extractMax()).
+// Complete or reopen a task; the lab can explicitly extract the maximum node.
 function toggleTask(t, extract = false) {
   if (!t) return;
   const done = t.status === "done",
@@ -865,12 +860,12 @@ function toggleTask(t, extract = false) {
   notify(done ? "Task reopened." : "Task completed!");
   if (!done) memoryModal(next);
 }
-// Moves the replay to a step (kept inside the log) and redraws the lab.
+// Clamp replay navigation to recorded steps without changing the live heap.
 function moveStep(n) {
   step = Math.max(0, Math.min(heap.steps.length - 1, n));
   if (view === "heap") renderContent();
 }
-// Click router: runs the code behind every data-action button.
+// Route shared data-action controls to their corresponding workspace operations.
 function action(a) {
   switch (a) {
     case "close":
@@ -970,6 +965,7 @@ function action(a) {
       break;
   }
 }
+// Delegate clicks so dynamically rendered buttons do not need individual listeners.
 document.addEventListener("click", (e) => {
   const b = e.target.closest(
     "[data-action],[data-go],[data-edit-folder],[data-folder],[data-task],[data-toggle],[data-memory],[data-standalone-memory],[data-remove-task-memory],[data-remove-memory],[data-date],[data-step],[data-preset],[data-remove-sticker],[data-locate]",
@@ -1018,6 +1014,7 @@ document.addEventListener("keydown", (e) => {
     e.target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   }
 });
+// Preview search and theme changes immediately; the change handler persists settings.
 document.addEventListener("input", (e) => {
   const t = e.target;
   if (!state) return;
@@ -1123,6 +1120,7 @@ modal.addEventListener("click", (e) => {
       closeModal();
   }
 });
+// Restore saved data or create the sample workspace, then rebuild derived heap state.
 try {
   state = await load();
   if (!state) {
@@ -1138,6 +1136,7 @@ try {
   state.memories ??= [];
   rebuild();
   render();
+  // Refresh priorities after midnight or when the browser tab becomes visible again.
   setInterval(() => {
     if (heapDate !== localDate()) {
       rebuild();
@@ -1156,13 +1155,8 @@ try {
     e.message;
 }
 
-// ---------------------------------------------------------------------------
-// Max-Heap lab: "Find in heap"
-// Both searches are saved as the heap's latest operation, so the Replay buttons
-// step through them exactly like an insertion or a removal.
-// ---------------------------------------------------------------------------
 
-/** "Search heap" button: scans the array for titles containing the typed text. O(n). */
+// Search titles through the heap engine and display the final replay step with matches.
 function runHeapSearch() {
   const box = $("#heap-query");
   heapQuery = box ? box.value : heapQuery;
@@ -1172,7 +1166,7 @@ function runHeapSearch() {
   }
   stopPlay();
   const matches = heap.search(heapQuery);
-  step = heap.steps.length - 1; // show the final step: matches highlighted in the tree and array
+  step = heap.steps.length - 1;
   renderContent();
   notify(
     matches.length
@@ -1181,7 +1175,7 @@ function runHeapSearch() {
   );
 }
 
-/** "Locate" buttons: finds a task by ID with one lookup in the position map. O(1). */
+// Locate by ID through the position map and show the recorded lookup result.
 function locateInHeap(id) {
   stopPlay();
   heap.find(id);
@@ -1189,7 +1183,6 @@ function locateInHeap(id) {
   renderContent();
 }
 
-// Pressing Enter in the search box works like clicking "Search heap".
 document.addEventListener("keydown", (e) => {
   if (e.target.id === "heap-query" && e.key === "Enter") runHeapSearch();
 });

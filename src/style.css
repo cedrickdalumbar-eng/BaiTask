@@ -1065,7 +1065,7 @@ dialog::backdrop {
   }
 }
 
-/* Decoration layout editor — normal workspace remains click-through. */
+/* Only editor controls and drag handles receive pointer input. */
 #decor-editor[hidden],
 #decor-editor [hidden] {
   display: none !important;
@@ -1230,7 +1230,7 @@ body.decor-active {
   bottom: auto;
 }
 
-/* BaiTask 1.3: independent decoration layers and readable translucent surfaces. */
+/* Blend panel backgrounds with transparency without fading text and controls. */
 :root {
   --workspace-opacity: 100%;
   --panel-bg: color-mix(
@@ -1339,7 +1339,7 @@ body.decor-active {
   outline-offset: 5px;
   filter: opacity(0.7);
 }
-/* When previewing a visible sticker, use a transparent outline proxy so below-layer images stay below the workspace. */
+/* Use an outline-only editing handle so the real sticker stays in its assigned layer. */
 #stickers.decor-editing[data-mode="sticker"]
   .decor-hit.decor-selected:not(.decor-hidden-preview) {
   opacity: 1;

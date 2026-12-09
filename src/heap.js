@@ -1,40 +1,17 @@
 /**
- * heap.js
- * -------
- * The priority engine of BaiTask. It turns every task into a numeric urgency
- * score and keeps all active tasks in an array-backed Max-Heap, so the most
- * urgent task is always at index 0.
- *
- * Contents
- *   1. Urgency scoring  : WEIGHTS, localDate, daysRemaining, urgency, makeNode
- *   2. Ordering rule    : compare
- *   3. MaxHeap class    : build, insert, update, remove, extractMax,
- *                         find, search, peek, sorted, valid
- *
- * Array layout for a node at zero-based index i:
- *   parent = floor((i - 1) / 2)    left child = 2i + 1    right child = 2i + 2
- * A parent always ranks at least as high as its children. Siblings are not
- * sorted relative to each other, which is why searching by title needs a scan.
- *
- * Time complexity (n = number of active tasks):
- *   build        O(n)         peek          O(1)       find(id)      O(1)
- *   insert       O(log n)     update        O(log n)   search(text)  O(n)
- *   remove       O(log n)     extractMax    O(log n)   sorted()      O(n log n)
+ * BaiTask priority engine: calculates task urgency and maintains a Max-Heap.
+ * The array stores a complete binary tree in level order: parent = floor((i - 1)/2),
+ * left = 2i + 1, right = 2i + 2. Every parent ranks at least as high as its children.
+ * Complexity notes describe the heap algorithm with replay recording disabled;
+ * recording copies the array at each step, adding time and memory overhead.
  */
-
-// ---------------------------------------------------------------------------
-// 1. Urgency scoring
-// ---------------------------------------------------------------------------
-
-// Scores are integer hundredths internally to avoid floating-point comparison errors.
-// The three weights must add up to 100 so the final score stays between 1.00 and 10.00.
+// Integer hundredths avoid rounding errors when comparing priorities; weights sum to 100.
 export const WEIGHTS = Object.freeze({
   difficulty: 25,
   importance: 35,
   deadline: 40,
 });
 
-/** Today's date (or the given date) as YYYY-MM-DD in the user's local timezone. */
 export function localDate(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -42,20 +19,20 @@ export function localDate(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
-/** Converts a YYYY-MM-DD string to a day number so two dates can be subtracted. */
+// Convert calendar dates to UTC day numbers to avoid daylight-saving offsets.
 function ordinal(dateString) {
   return Date.parse(dateString + "T00:00:00Z") / 86400000;
 }
 
-/** Whole calendar days from today until the due date. Infinity when there is no due date. */
+// No deadline is treated as infinitely far away.
 export function daysRemaining(due, today = localDate()) {
   return due ? ordinal(due) - ordinal(today) : Infinity;
 }
 
 /**
- * Computes the urgency of one task.
- *   deadline score L = max(1, 10 - max(0, daysRemaining))   (overdue or due today = 10)
- *   points = 25 * difficulty + 35 * importance + 40 * L      (score = points / 100)
+ * Urgency = 0.25 × difficulty + 0.35 × importance + 0.40 × deadline score.
+ * Deadline score = max(1, 10 - max(0, days remaining)); overdue and due-today tasks score 10.
+ * For ratings from 1 to 10, the weighted result is also between 1 and 10.
  */
 export function urgency(task, today = localDate()) {
   const days = daysRemaining(task.due, today);
@@ -76,7 +53,7 @@ export function urgency(task, today = localDate()) {
   };
 }
 
-/** Builds the heap node for a task: the few fields the heap needs plus its urgency numbers. */
+// Store the task identity and calculated priority in a heap node.
 export function makeNode(task, today = localDate()) {
   return {
     id: task.id,
@@ -87,11 +64,7 @@ export function makeNode(task, today = localDate()) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// 2. Ordering rule
-// ---------------------------------------------------------------------------
-
-/** Tie-break on due date: the earlier date wins, and no due date counts as the latest. */
+// Earlier deadlines win ties; a missing deadline is treated as the latest.
 function compareDue(a, b) {
   if (a.due === b.due) return 0;
   const dueA = a.due || "9999-12-31";
@@ -99,41 +72,27 @@ function compareDue(a, b) {
   return dueA < dueB ? 1 : -1;
 }
 
-/** Tie-break on ID so the order is always the same: the smaller ID wins. */
 function compareId(a, b) {
   if (a.id === b.id) return 0;
   return a.id < b.id ? 1 : -1;
 }
 
-/**
- * Positive means a has higher priority than b, negative means b is higher.
- * Order of checks: more points, then earlier deadline, then stable ID.
- */
+// Positive means a outranks b: higher points, then earlier due date, then smaller ID.
 export function compare(a, b) {
   return a.points - b.points || compareDue(a, b) || compareId(a, b);
 }
 
-// ---------------------------------------------------------------------------
-// 3. The Max-Heap
-// ---------------------------------------------------------------------------
-
 export class MaxHeap {
-  /**
-   * @param {object[]} nodes  optional starting nodes (built into a heap in O(n))
-   * @param {boolean} record  when true, every comparison and swap is saved in
-   *                          this.steps so the Max-Heap lab can replay it
-   */
+  // The position map tracks task IDs for direct lookup; swaps keep it in sync.
   constructor(nodes = [], record = true) {
-    this.items = []; // the heap itself, stored level by level
-    this.positions = new Map(); // task ID -> current array index (kept up to date by swap)
-    this.steps = []; // replay log of the latest operation
+    this.items = [];
+    this.positions = new Map();
+    this.steps = [];
     this.record = record;
     if (nodes.length) this.build(nodes);
   }
 
-  // ----- Replay recording (teaching aid, does not change the heap) ---------
-
-  /** Saves one replay step: a message, the highlighted indexes and a copy of the array. */
+  // Copy the array so the lab can replay past states without mutating the live heap.
   snapshot(message, active = []) {
     if (!this.record) return;
     this.steps.push({
@@ -143,15 +102,12 @@ export class MaxHeap {
     });
   }
 
-  /** Starts a new operation: clears the old replay log and records the first step. */
   begin(message) {
     this.steps = [];
     this.snapshot(message);
   }
 
-  // ----- Repair operations --------------------------------------------------
-
-  /** Exchanges two nodes and keeps the position map in sync. */
+  // Update both array entries and their position-map indexes together.
   swap(i, j) {
     const items = this.items;
     [items[i], items[j]] = [items[j], items[i]];
@@ -163,24 +119,24 @@ export class MaxHeap {
     );
   }
 
-  /** Sift up: while the node outranks its parent, swap with the parent. At most log n swaps. */
+  // Sift up until the parent ranks at least as high as the node. O(log n).
   up(i) {
     while (i > 0) {
       const parent = Math.floor((i - 1) / 2);
       this.snapshot(`Compare child ${i} with parent ${parent}.`, [i, parent]);
-      if (compare(this.items[i], this.items[parent]) <= 0) break; // already in place
+      if (compare(this.items[i], this.items[parent]) <= 0) break;
       this.swap(i, parent);
       i = parent;
     }
   }
 
-  /** Sift down: swap the node with its higher-ranked child until neither child outranks it. */
+  // Sift down by swapping with the higher-ranked child until heap order is restored. O(log n).
   down(i) {
     const items = this.items;
     while (i < items.length) {
       const left = 2 * i + 1;
       const right = left + 1;
-      let best = i; // index of the highest-ranked among node, left child and right child
+      let best = i;
 
       if (left < items.length) {
         this.snapshot(`Compare index ${best} with left child ${left}.`, [
@@ -197,15 +153,13 @@ export class MaxHeap {
         if (compare(items[right], items[best]) > 0) best = right;
       }
 
-      if (best === i) break; // heap rule restored
+      if (best === i) break;
       this.swap(i, best);
       i = best;
     }
   }
 
-  // ----- Main operations ----------------------------------------------------
-
-  /** Bottom-up heapify: copies the nodes, then sifts down every parent from the last to the root. O(n). */
+  // Bottom-up heapify starts at the last parent; leaves already satisfy heap order. O(n).
   build(nodes) {
     this.begin("Build heap from active tasks.");
     this.items = nodes.map((node) => ({ ...node }));
@@ -217,7 +171,7 @@ export class MaxHeap {
     return this;
   }
 
-  /** Adds a node at the end of the array, then sifts it up. O(log n). */
+  // Append to preserve the complete tree shape, then sift up. O(log n).
   insert(node) {
     if (this.positions.has(node.id)) throw Error("Duplicate task ID");
     this.begin(`Insert ${node.title} (${node.score.toFixed(2)}).`);
@@ -230,10 +184,10 @@ export class MaxHeap {
     return this.peek();
   }
 
-  /** Replaces a node in place, then sifts it up or down depending on whether it now ranks higher or lower. O(log n). */
+  // Replace by ID, then repair upward for a priority increase or downward otherwise. O(log n).
   update(node) {
     const i = this.positions.get(node.id);
-    if (i === undefined) return this.insert(node); // not in the heap yet
+    if (i === undefined) return this.insert(node);
 
     this.begin(
       `Update ${node.title}: ${this.items[i].score.toFixed(2)} → ${node.score.toFixed(2)}.`,
@@ -247,9 +201,8 @@ export class MaxHeap {
   }
 
   /**
-   * Removes any node by ID. The last node fills the gap, then sifts up or down.
-   * Finding the node is O(1) thanks to the position map, so the whole removal is O(log n).
-   * Returns the removed node, or null if the ID is not in the heap.
+   * Remove by ID using the position map. Fill the gap with the last node to keep the tree complete,
+   * then choose the repair direction by comparing with its parent. O(log n); null if absent.
    */
   remove(id) {
     const i = this.positions.get(id);
@@ -261,7 +214,6 @@ export class MaxHeap {
     this.positions.delete(id);
 
     if (i < this.items.length) {
-      // The removed node was not the last one: move the last node into its place.
       this.items[i] = last;
       this.positions.set(last.id, i);
       this.snapshot(`Move last node ${last.title} into index ${i}.`, [i]);
@@ -276,23 +228,17 @@ export class MaxHeap {
     return removed;
   }
 
-  /** The highest-priority node (always index 0), or null when the heap is empty. O(1). */
+  // The highest-priority task is always at index 0. O(1).
   peek() {
     return this.items[0] || null;
   }
 
-  /** Removes and returns the highest-priority node. O(log n). */
+  // Remove the root using the same removal logic. O(log n).
   extractMax() {
     return this.peek() ? this.remove(this.peek().id) : null;
   }
 
-  // ----- Searching ----------------------------------------------------------
-
-  /**
-   * Search by ID using the position map. One lookup, no scanning: O(1).
-   * Returns the node's array index, or -1 if the task is not in the heap.
-   * The lookup is saved as the latest operation so the lab can replay it.
-   */
+  // ID lookup uses the map rather than scanning the heap; returns an index or -1. Expected O(1).
   find(id) {
     const i = this.positions.get(id);
     if (i === undefined) {
@@ -307,12 +253,8 @@ export class MaxHeap {
     return i;
   }
 
-  /**
-   * Search by title. A heap does not order its siblings, so the only way to
-   * find text is to scan the whole array from index 0: O(n).
-   * Returns the array indexes of every title containing the text (case-insensitive).
-   * Each check is saved as a replay step.
-   */
+  // Titles are not ordered by the heap, so scan all nodes for case-insensitive matches.
+  // Returns matching array indexes in O(n) node checks.
   search(text) {
     const wanted = String(text ?? "").trim();
     const query = wanted.toLowerCase();
@@ -336,9 +278,7 @@ export class MaxHeap {
     return matches;
   }
 
-  // ----- Read-only helpers --------------------------------------------------
-
-  /** All nodes from highest to lowest priority. Works on a copy, so the live heap is untouched. O(n log n). */
+  // Repeatedly extract the maximum from a copy, leaving the live heap intact. O(n log n).
   sorted() {
     const copy = new MaxHeap([], false);
     copy.items = this.items.map((node) => ({ ...node }));
@@ -348,7 +288,7 @@ export class MaxHeap {
     return ranked;
   }
 
-  /** Self-check used by the lab: the position map matches the array and every parent outranks its children. */
+  // Verify each node’s recorded index and parent-child priority rule.
   valid() {
     return this.items.every((node, i) => {
       const positionOk = this.positions.get(node.id) === i;

@@ -1,4 +1,4 @@
-// Calendar is a view of unfinished tasks; completion never deletes task history.
+// Select unfinished tasks for the requested date and order them by scheduled time.
 export function calendarTasks(tasks, date) {
   return tasks
     .filter((task) => task.status !== "done" && task.due === date)

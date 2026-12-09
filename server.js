@@ -2,6 +2,7 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+// Serve the application relative to this file, not the terminal working directory.
 const root = path.dirname(fileURLToPath(import.meta.url));
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -19,6 +20,7 @@ http
       const relative =
         decodeURIComponent(url.pathname).replace(/^\/+/, "") || "index.html";
       const file = path.resolve(root, relative);
+      // Restrict file access to index.html and the src directory under the project root.
       if (
         !file.startsWith(root + path.sep) ||
         !(relative === "index.html" || relative.startsWith("src/"))
@@ -38,6 +40,7 @@ http
       res.end("Not found");
     }
   })
+  // Bind to the local machine only.
   .listen(port, "127.0.0.1", () =>
     console.log(`BaiTask is ready: http://localhost:${port}`),
   );

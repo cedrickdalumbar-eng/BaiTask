@@ -1,6 +1,4 @@
-// store.js
-// Local data layer: default settings and color presets, the sample workspace
-// (folders and tasks shown on first launch), and the IndexedDB load/save/image helpers.
+// Local storage layer for workspace records, default settings and uploaded images.
 import { localDate } from "./heap.js";
 export const uid = () =>
   crypto.randomUUID?.() ||
@@ -54,6 +52,7 @@ export const presets = {
     text: "#23364d",
   },
 };
+// Seed the first-launch workspace with deadlines relative to today.
 export function sample() {
   const date = (n) => {
     const d = new Date();
@@ -113,6 +112,7 @@ export function sample() {
   };
 }
 let dbPromise;
+// Reuse the database connection and create the object store on first launch.
 function db() {
   return (dbPromise ??= new Promise((resolve, reject) => {
     const r = indexedDB.open("taskbloom-v1", 1);
@@ -129,6 +129,7 @@ export async function load() {
     r.onerror = () => reject(r.error);
   });
 }
+// Resolve only when the IndexedDB write transaction completes; reject failed or aborted writes.
 export async function save(state) {
   const d = await db();
   return new Promise((resolve, reject) => {
@@ -139,6 +140,7 @@ export async function save(state) {
     t.onabort = () => reject(t.error);
   });
 }
+// Validate uploads and resize to at most 1200 pixels on the longest side before encoding as WebP.
 export async function imageData(file) {
   if (!file.type.match(/^image\/(png|jpeg|webp|gif|avif|bmp)$/))
     throw Error("Select a PNG, JPG, WebP, GIF, AVIF or BMP image.");
